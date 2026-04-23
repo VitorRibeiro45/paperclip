@@ -26,4 +26,22 @@ if [ "$changed" = "1" ]; then
     chown -R node:node /paperclip
 fi
 
+# Create required instance directories
+mkdir -p /paperclip/instances/default/data/backups
+mkdir -p /paperclip/instances/default/data/storage
+mkdir -p /paperclip/instances/default/logs
+mkdir -p /paperclip/instances/default/secrets
+mkdir -p /paperclip/instances/default/workspaces
+mkdir -p /paperclip/instances/default/projects
+
+# Ensure node user owns all directories and files with proper permissions
+chown -R node:node /paperclip/instances 2>/dev/null || true
+chmod -R u+rwX,g+rX,o-rwx /paperclip/instances 2>/dev/null || true
+
+# Fix permissions for gemini credentials directory if it exists
+if [ -d /paperclip/.gemini ]; then
+    find /paperclip/.gemini -exec chown node:node {} + 2>/dev/null || true
+    find /paperclip/.gemini -exec chmod u+rwX {} + 2>/dev/null || true
+fi
+
 exec gosu node "$@"
