@@ -357,8 +357,8 @@ export function Layout() {
               <CompanyRail />
               <div
                 className={cn(
-                  "overflow-hidden transition-[width] duration-100 ease-out",
-                  sidebarOpen ? "w-60" : "w-0"
+                  "overflow-hidden transition-[width] duration-150 ease-out",
+                  sidebarOpen ? "w-60" : "w-12"
                 )}
               >
                 {isInstanceSettingsRoute ? (
