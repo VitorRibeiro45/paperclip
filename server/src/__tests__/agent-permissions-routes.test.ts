@@ -72,6 +72,7 @@ const mockIssueApprovalService = vi.hoisted(() => ({
 
 const mockIssueService = vi.hoisted(() => ({
   list: vi.fn(),
+  listDependencyReadiness: vi.fn(),
 }));
 
 const mockSecretService = vi.hoisted(() => ({
@@ -240,40 +241,8 @@ describe("agent permission routes", () => {
     vi.doUnmock("../routes/authz.js");
     vi.doUnmock("../middleware/index.js");
     registerModuleMocks();
-    vi.resetAllMocks();
-    mockAgentService.getById.mockReset();
-    mockAgentService.list.mockReset();
-    mockAgentService.create.mockReset();
-    mockAgentService.activatePendingApproval.mockReset();
-    mockAgentService.update.mockReset();
-    mockAgentService.updatePermissions.mockReset();
-    mockAgentService.getChainOfCommand.mockReset();
-    mockAgentService.resolveByReference.mockReset();
-    mockAccessService.canUser.mockReset();
-    mockAccessService.hasPermission.mockReset();
-    mockAccessService.getMembership.mockReset();
-    mockAccessService.ensureMembership.mockReset();
-    mockAccessService.listPrincipalGrants.mockReset();
-    mockAccessService.setPrincipalPermission.mockReset();
-    mockApprovalService.create.mockReset();
-    mockApprovalService.getById.mockReset();
-    mockBudgetService.upsertPolicy.mockReset();
-    mockHeartbeatService.listTaskSessions.mockReset();
-    mockHeartbeatService.resetRuntimeSession.mockReset();
-    mockHeartbeatService.getRun.mockReset();
-    mockHeartbeatService.cancelRun.mockReset();
-    mockIssueApprovalService.linkManyForApproval.mockReset();
-    mockIssueService.list.mockReset();
-    mockSecretService.normalizeAdapterConfigForPersistence.mockReset();
-    mockSecretService.resolveAdapterConfigForRuntime.mockReset();
-    mockAgentInstructionsService.materializeManagedBundle.mockReset();
-    mockCompanySkillService.listRuntimeSkillEntries.mockReset();
-    mockCompanySkillService.resolveRequestedSkillKeys.mockReset();
-    mockLogActivity.mockReset();
-    mockTrackAgentCreated.mockReset();
-    mockGetTelemetryClient.mockReset();
-    mockSyncInstructionsBundleConfigFromFilePath.mockReset();
-    mockInstanceSettingsService.getGeneral.mockReset();
+    vi.clearAllMocks();
+    mockIssueService.listDependencyReadiness.mockResolvedValue(new Map());
     mockSyncInstructionsBundleConfigFromFilePath.mockImplementation((_agent, config) => config);
     mockGetTelemetryClient.mockReturnValue({ track: vi.fn() });
     mockAgentService.getById.mockResolvedValue(baseAgent);
@@ -899,6 +868,76 @@ describe("agent permission routes", () => {
       status: "backlog,todo,in_progress,in_review,blocked,done",
       limit: 500,
     });
+  });
+
+  it("includes routine execution issues in the authenticated agent inbox-lite view", async () => {
+    mockIssueService.list.mockResolvedValue([
+      {
+        id: "issue-2",
+        identifier: "PAP-911",
+        title: "Daily routine execution",
+        status: "todo",
+        priority: "medium",
+        projectId: "project-1",
+        goalId: "goal-1",
+        parentId: "parent-1",
+        updatedAt: "2026-04-09T09:03:07.119Z",
+        activeRun: {
+          id: "run-1",
+          status: "running",
+          agentId,
+          invocationSource: "assignment",
+          triggerDetail: "system",
+          startedAt: "2026-04-09T09:03:04.776Z",
+          finishedAt: null,
+          createdAt: "2026-04-09T09:02:25.540Z",
+        },
+      },
+    ]);
+
+    const app = await createApp({
+      type: "agent",
+      agentId,
+      companyId,
+      runId: "run-1",
+      source: "agent_key",
+    });
+
+    const res = await request(app).get("/api/agents/me/inbox-lite");
+
+    expect(res.status).toBe(200);
+    expect(mockIssueService.list).toHaveBeenCalledWith(companyId, {
+      assigneeAgentId: agentId,
+      status: "todo,in_progress,blocked",
+      includeRoutineExecutions: true,
+      limit: 500,
+    });
+    expect(res.body).toEqual([
+      {
+        id: "issue-2",
+        identifier: "PAP-911",
+        title: "Daily routine execution",
+        status: "todo",
+        priority: "medium",
+        projectId: "project-1",
+        goalId: "goal-1",
+        parentId: "parent-1",
+        updatedAt: "2026-04-09T09:03:07.119Z",
+        activeRun: {
+          id: "run-1",
+          status: "running",
+          agentId,
+          invocationSource: "assignment",
+          triggerDetail: "system",
+          startedAt: "2026-04-09T09:03:04.776Z",
+          finishedAt: null,
+          createdAt: "2026-04-09T09:02:25.540Z",
+        },
+        dependencyReady: true,
+        unresolvedBlockerCount: 0,
+        unresolvedBlockerIssueIds: [],
+      },
+    ]);
   });
 
   it("rejects heartbeat cancellation outside the caller company scope", async () => {
